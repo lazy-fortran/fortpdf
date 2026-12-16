@@ -11,12 +11,14 @@ references in tests only.
 
 Starts from tx's `src/fortpdf.f90`, the most complete of the existing writers.
 
-- [ ] Documents with pages of any size in points or millimetres, content
-      streams with paths, fills, strokes, clipping and transforms.
-- [ ] Images: JPEG passed through, PNG streams copied with their predictors,
-      RGB, grey and alpha.
-- [ ] TrueType fonts embedded as subsets with `ToUnicode`, so text can be
+- [x] Documents with pages of any size in points, content streams with
+      paths, fills, strokes and clipping.
+- [ ] Transforms and sizes in millimetres.
+- [x] Images: JPEG passed through, RGBA pixels with alpha as a soft mask.
+- [ ] PNG streams copied with their predictors, grey images.
+- [x] TrueType fonts embedded as subsets with `ToUnicode`, so text can be
       selected and searched.
+- [ ] CFF-based OpenType fonts embedded (now referenced by name).
 
 Acceptance: fortplot's PDF examples and fortscan's scanned documents come out
 of fortpdf and pass `qpdf --check`, and their renders match the current files.

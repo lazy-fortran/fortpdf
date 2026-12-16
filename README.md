@@ -17,6 +17,9 @@ fortoffice exports and prints through it as well. Pages come from the
 [fortgfx](https://github.com/lazy-fortran/fortgfx) scene or from FortUI's page
 runs, so a screen view and its PDF are drawn from the same data.
 
-Status: design. [PLAN.md](PLAN.md) gives the delivery order.
+Status: the writer (D1) makes pages with rectangles, lines, paths, clipping,
+text and images. TrueType fonts are embedded as subsets with `ToUnicode`, so
+text can be selected and searched. [PLAN.md](PLAN.md) gives the delivery
+order.
 
 fortpdf is MIT licensed ([LICENSE](LICENSE)).

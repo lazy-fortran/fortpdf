@@ -1,0 +1,23 @@
+name = "fortpdf"
+version = "0.1.0"
+license = "MIT"
+author = "Christopher Albert"
+maintainer = "albert@tugraz.at"
+copyright = "Copyright 2026, Christopher Albert"
+description = "PDF in Fortran: pages with text, paths and images, fonts embedded as subsets"
+
+[build]
+auto-executables = false
+auto-tests = true
+
+[fortran]
+implicit-typing = false
+implicit-external = false
+source-form = "free"
+
+[dependencies]
+fortstd = { git = "https://github.com/lazy-fortran/fortstd.git", rev = "252583ec2564ab024487099660df88c3388650c9" }
+fortzip = { git = "https://github.com/lazy-fortran/fortzip.git", rev = "e1d8effa5f4eb5acdd9d69e78cf1f3a03f392548" }
+
+[dev-dependencies]
+fortimg = { git = "https://github.com/lazy-fortran/fortimg.git", rev = "f7f0bf3aec1aab28875ad722aeb350af1cc8bbe6" }

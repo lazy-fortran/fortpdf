@@ -1,0 +1,134 @@
+program test_fortpdf
+    !! A document of two pages (A4 and Letter) with rectangles, a line, a
+    !! path, clipping, text in an installed TrueType font, an RGBA image with
+    !! transparency and a JPEG. Where qpdf is installed the file must pass
+    !! `qpdf --check`; where poppler is, `pdftotext` must give the text back.
+    use iso_fortran_env, only: int8
+    use fortstd, only: status_t, read_file
+    use fortpdf
+    use fortimg, only: image_t, jpeg_encode
+    implicit none
+    integer :: failures, checked
+    character(len=:), allocatable :: dir
+
+    failures = 0
+    checked = 0
+    dir = scratch_dir()
+    call check_document()
+    write (*, '(a, i0, a, i0, a)') "fortpdf: ", checked, " checks, ", failures, " failures"
+    if (failures > 0) error stop 1
+
+contains
+
+    subroutine check(ok, what)
+        logical, intent(in) :: ok
+        character(*), intent(in) :: what
+        checked = checked + 1
+        if (ok) return
+        failures = failures + 1
+        write (*, '(a)') "FAIL: " // what
+    end subroutine check
+
+    subroutine check_document()
+        type(pdf_t) :: pdf
+        type(status_t) :: st
+        integer(int8), allocatable :: px(:, :, :), bytes(:), ttf(:)
+        integer :: font, img, jpg
+        type(image_t) :: photo
+        character(len=:), allocatable :: path, text
+        call pdf_page(pdf, 595.276, 841.89)
+        call pdf_rect(pdf, 72.0, 72.0, 200.0, 20.0, int(z'D9E2F3'))
+        call pdf_line(pdf, 72.0, 100.0, 272.0, 100.0, 0.75, 0)
+        call pdf_move_to(pdf, 300.0, 72.0)
+        call pdf_line_to(pdf, 350.0, 72.0)
+        call pdf_curve_to(pdf, 360.0, 90.0, 340.0, 110.0, 325.0, 120.0)
+        call pdf_close_path(pdf)
+        call pdf_fill(pdf, int(z'C00000'))
+        allocate (px(4, 2, 2))
+        px = -1_int8
+        px(4, 2, 2) = 0_int8
+        img = pdf_image_rgba(pdf, px)
+        call check(img == 1, "an RGBA image")
+        call pdf_save(pdf)
+        call pdf_clip_rect(pdf, 72.0, 200.0, 50.0, 50.0)
+        call pdf_draw_image(pdf, img, 72.0, 200.0, 100.0, 100.0)
+        call pdf_restore(pdf)
+        photo%width = 3
+        photo%height = 2
+        photo%channels = 3
+        allocate (photo%pixels(3, 3, 2))
+        photo%pixels = 64_int8
+        call jpeg_encode(photo, bytes)
+        jpg = pdf_image_jpeg(pdf, bytes)
+        call check(jpg == 2, "a JPEG by its frame header")
+        call pdf_draw_image(pdf, jpg, 200.0, 200.0, 30.0, 20.0)
+        path = test_font()
+        font = 0
+        if (len(path) > 0) then
+            font = pdf_font_file(pdf, path, 0)
+            call check(font == 1, "a TrueType font loads")
+            call check(pdf_font_file(pdf, path, 0) == font, "a font loads once")
+            call check(pdf_text_width(pdf, font, 12.0, "Hello") > 20.0, "text width from the font")
+            call pdf_text(pdf, font, 12.0, 72.0, 160.0, "Hello, fortpdf: Grüße", 0)
+            call pdf_text(pdf, font, 12.0, 72.0, 180.0, "Exact width", int(z'2F5496'), width=100.0)
+        end if
+        call pdf_page(pdf, 612.0, 792.0)
+        if (font > 0) call pdf_text(pdf, font, 18.0, 72.0, 100.0, "Second page", 0)
+        call pdf_write(pdf, dir // "/test.pdf", st)
+        call check(st%ok(), "the document writes")
+        call read_file(dir // "/test.pdf", bytes, st)
+        call check(size(bytes) > 100, "a file")
+        call check(all(achar(bytes(1:8)) == ["%", "P", "D", "F", "-", "1", ".", "7"]), "a PDF header")
+        if (font > 0) then
+            call read_file(path, ttf, st)
+            call check(size(bytes) < size(ttf) / 2, "the font is embedded as a subset")
+        end if
+        if (run("command -v qpdf > /dev/null")) &
+            call check(run("qpdf --check " // dir // "/test.pdf > /dev/null 2>&1"), "qpdf --check passes")
+        if (font > 0 .and. run("command -v pdftotext > /dev/null")) then
+            call check(run("pdftotext " // dir // "/test.pdf " // dir // "/test.txt"), "pdftotext reads the file")
+            call read_file(dir // "/test.txt", bytes, st)
+            text = transfer(bytes, repeat(" ", size(bytes)))
+            call check(index(text, "Hello, fortpdf: Grüße") > 0, "the text can be extracted")
+            call check(index(text, "Second page") > 0, "the second page's text")
+        end if
+    end subroutine check_document
+
+    function test_font() result(path)
+        !! An installed TrueType font, "" when none of the usual ones is.
+        character(len=:), allocatable :: path
+        character(len=64), parameter :: CANDIDATES(6) = [character(len=64) :: &
+            "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", &
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf", &
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", &
+            "/System/Library/Fonts/Supplemental/Arial.ttf", "/Library/Fonts/Arial.ttf"]
+        logical :: there
+        integer :: k
+        path = ""
+        do k = 1, size(CANDIDATES)
+            inquire (file=trim(CANDIDATES(k)), exist=there)
+            if (there) then
+                path = trim(CANDIDATES(k))
+                return
+            end if
+        end do
+    end function test_font
+
+    logical function run(command)
+        character(*), intent(in) :: command
+        integer :: stat
+        call execute_command_line(command, exitstat=stat)
+        run = stat == 0
+    end function run
+
+    function scratch_dir() result(d)
+        character(len=:), allocatable :: d
+        character(len=256) :: base
+        integer :: n
+        call get_environment_variable("TMPDIR", base, n)
+        if (n == 0) base = "/tmp"
+        d = trim(base) // "/fortpdf-test"
+        if (.not. run("rm -rf " // d // " && mkdir -p " // d)) error stop "no scratch folder"
+    end function scratch_dir
+
+end program test_fortpdf
