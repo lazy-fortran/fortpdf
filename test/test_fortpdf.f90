@@ -3,6 +3,8 @@ program test_fortpdf
     !! path, clipping, text in an installed TrueType font, an RGBA image with
     !! transparency and a JPEG. Where qpdf is installed the file must pass
     !! `qpdf --check`; where poppler is, `pdftotext` must give the text back.
+    !! Fonts of CFF outlines (a Latin one, a CID-keyed CJK collection) are
+    !! embedded as CFF subsets that poppler finds embedded and draws.
     use iso_fortran_env, only: int8
     use fortstd, only: status_t, read_file
     use fortpdf
@@ -15,6 +17,9 @@ program test_fortpdf
     checked = 0
     dir = scratch_dir()
     call check_document()
+    call check_cff("/usr/share/fonts/tex-gyre/texgyretermes-regular.otf", 0, "CFF text")
+    call check_cff("/usr/share/fonts/noto-cjk/NotoSerifCJK-Regular.ttc", 2, &
+        "CFF " // achar(228) // achar(184) // achar(173) // achar(230) // achar(150) // achar(135))
     write (*, '(a, i0, a, i0, a)') "fortpdf: ", checked, " checks, ", failures, " failures"
     if (failures > 0) error stop 1
 
@@ -93,6 +98,43 @@ contains
             call check(index(text, "Second page") > 0, "the second page's text")
         end if
     end subroutine check_document
+
+    subroutine check_cff(path, face, words)
+        !! `words` in face `face` of the CFF font at `path`, where installed.
+        character(*), intent(in) :: path, words
+        integer, intent(in) :: face
+        type(pdf_t) :: pdf
+        type(status_t) :: st
+        integer(int8), allocatable :: bytes(:)
+        character(len=:), allocatable :: text
+        logical :: there
+        integer :: font
+        inquire (file=path, exist=there)
+        if (.not. there) return
+        call pdf_page(pdf, 300.0, 100.0)
+        font = pdf_font_file(pdf, path, face)
+        call check(font == 1, path // ": loads")
+        call pdf_text(pdf, font, 24.0, 20.0, 60.0, words, 0)
+        call pdf_write(pdf, dir // "/cff.pdf", st)
+        call check(st%ok(), path // ": the document writes")
+        call read_file(dir // "/cff.pdf", bytes, st)
+        call check(size(bytes) < 200000, path // ": the font is embedded as a subset")
+        if (run("command -v qpdf > /dev/null")) &
+            call check(run("qpdf --check " // dir // "/cff.pdf > /dev/null 2>&1"), path // ": qpdf --check passes")
+        if (.not. run("command -v pdffonts > /dev/null")) return
+        call check(run("pdffonts " // dir // "/cff.pdf | grep -q 'CID Type 0C .* yes '"), &
+            path // ": poppler finds the CFF program embedded")
+        call check(run("pdftotext " // dir // "/cff.pdf " // dir // "/cff.txt"), path // ": pdftotext reads it")
+        call read_file(dir // "/cff.txt", bytes, st)
+        text = transfer(bytes, repeat(" ", size(bytes)))
+        call check(index(text, words) > 0, path // ": the text can be extracted")
+        ! poppler draws the glyphs: ink where the text stands, no errors
+        call check(run("pdftoppm -r 72 -gray " // dir // "/cff.pdf " // dir // "/cff 2> " // dir // &
+            "/cff.err && test ! -s " // dir // "/cff.err"), path // ": poppler draws it without errors")
+        call read_file(dir // "/cff-1.pgm", bytes, st)
+        call check(count(iand(int(bytes(size(bytes) - 300 * 100 + 1:)), 255) < 128) > 100, &
+            path // ": the glyphs leave ink")
+    end subroutine check_cff
 
     function test_font() result(path)
         !! An installed TrueType font, "" when none of the usual ones is.
