@@ -6,6 +6,7 @@ module fortpdf_font
     !! emptied, so text written as glyph ids needs no remapping.
     use iso_fortran_env, only: int8, int64
     use fortstd, only: u8, u16be, u32be
+    use fortpdf_cff, only: cff_subset
     implicit none
     private
 
@@ -19,6 +20,8 @@ module fortpdf_font
         integer :: ascent = 0, descent = 0, cap = 0, bbox(4) = 0
         real :: italic = 0.0
         logical :: loca_long = .false., outlines = .false., ok = .false.
+        ! CFF outlines (embedded as a CIDFontType0C program) instead of glyf
+        logical :: cff = .false.
         integer :: cmap = -1, cmap_format = 0    ! the chosen subtable
         ! glyphs used and the code point each stands for (first seen)
         logical, allocatable :: used(:)
@@ -75,6 +78,8 @@ contains
         t = font_table(f, "post")
         if (t >= 0) f%italic = real(s16(data, t + 5)) + real(u16be(data, t + 7)) / 65536.0
         f%outlines = font_table(f, "glyf") >= 0 .and. font_table(f, "loca") >= 0
+        f%cff = .not. f%outlines .and. font_table(f, "CFF ") >= 0
+        f%outlines = f%outlines .or. f%cff
         call read_name(f)
         call choose_cmap(f)
         allocate (f%used(0:f%n_glyphs - 1), f%uni(0:f%n_glyphs - 1))
@@ -172,7 +177,8 @@ contains
     function font_subset(f) result(out)
         !! A TrueType font of the tables PDF needs (head, hhea, maxp, hmtx,
         !! loca, glyf, cvt, fpgm, prep) with only the used glyphs and the
-        !! components of composite ones; the rest are empty.
+        !! components of composite ones; the rest are empty. A font of CFF
+        !! outlines gives a CID-keyed CFF of the used glyphs instead.
         type(pdf_font_t), intent(inout) :: f
         integer(int8), allocatable :: out(:)
         character(len=4), parameter :: KEEP(9) = [character(len=4) :: "cvt ", "fpgm", "glyf", "head", &
@@ -185,6 +191,10 @@ contains
         logical :: present_(9)
         integer :: g, k, n, at
         integer(int64) :: lo, hi
+        if (f%cff) then
+            out = cff_subset(f%data, font_table(f, "CFF "), f%used)
+            return
+        end if
         call add_components(f)
         ! glyf and loca anew, offsets long
         n = 0
@@ -259,7 +269,7 @@ contains
         integer :: g, p, flags, comp
         integer(int64) :: lo, hi
         logical :: more
-        if (.not. f%outlines) return
+        if (.not. f%outlines .or. f%cff) return
         more = .true.
         do while (more)
             more = .false.
@@ -302,7 +312,7 @@ contains
         integer :: t
         lo = 0
         hi = 0
-        if (.not. f%outlines) return
+        if (.not. f%outlines .or. f%cff) return
         t = font_table(f, "loca")
         if (f%loca_long) then
             lo = u32be(f%data, t + 4 * g + 1)

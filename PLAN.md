@@ -18,7 +18,7 @@ Starts from tx's `src/fortpdf.f90`, the most complete of the existing writers.
 - [ ] PNG streams copied with their predictors, grey images.
 - [x] TrueType fonts embedded as subsets with `ToUnicode`, so text can be
       selected and searched.
-- [ ] CFF-based OpenType fonts embedded (now referenced by name).
+- [x] CFF-based OpenType fonts embedded as CID-keyed CFF subsets.
 
 Acceptance: fortplot's PDF examples and fortscan's scanned documents come out
 of fortpdf and pass `qpdf --check`, and their renders match the current files.

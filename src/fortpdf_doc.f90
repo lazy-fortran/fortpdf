@@ -3,9 +3,9 @@ module fortpdf_doc
     !! lines, paths, clipping, text and images, written as PDF 1.7 with
     !! compressed streams. Coordinates are points from the top left of the
     !! page, y downwards, as layouts have them; text is placed by its
-    !! baseline. Fonts are TrueType faces embedded as subsets with a
-    !! `ToUnicode` map, so text can be selected and searched; faces without
-    !! TrueType outlines are referenced by name. Images are RGBA pixels
+    !! baseline. Fonts are TrueType or CFF faces embedded as subsets with a
+    !! `ToUnicode` map, so text can be selected and searched; bitmap-only
+    !! faces are referenced by name. Images are RGBA pixels
     !! (alpha as a soft mask) or JPEG files passed through.
     use iso_fortran_env, only: int8, int64
     use fortstd, only: status_t, status_fail, builder_t, bytes_to_str, str_to_bytes, read_file, &
@@ -210,6 +210,7 @@ contains
         b%italic = a%italic
         b%loca_long = a%loca_long
         b%outlines = a%outlines
+        b%cff = a%cff
         b%ok = a%ok
         b%cmap = a%cmap
         b%cmap_format = a%cmap_format
@@ -454,6 +455,7 @@ contains
             associate (f => pdf%fonts(k))
                 file = ""
                 if (f%outlines) file = " /FontFile2 " // itoa(n + 3) // " 0 R"
+                if (f%cff) file = " /FontFile3 " // itoa(n + 3) // " 0 R"
                 name = tag_of(k) // "+" // trim(f%name)
                 widths = ""
                 do g = 0, f%n_glyphs - 1
@@ -462,17 +464,21 @@ contains
                 end do
                 call obj(n, "<< /Type /Font /Subtype /Type0 /BaseFont /" // name // " /Encoding /Identity-H " // &
                     "/DescendantFonts [" // itoa(n + 1) // " 0 R] /ToUnicode " // itoa(n + 4) // " 0 R >>")
-                call obj(n + 1, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /" // name // &
+                ! CFF outlines: the CIDs of the embedded CFF are the glyph ids
+                call obj(n + 1, "<< /Type /Font /Subtype /" // trim(merge("CIDFontType0", "CIDFontType2", f%cff)) // &
+                    " /BaseFont /" // name // &
                     " /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> " // &
                     "/FontDescriptor " // itoa(n + 2) // " 0 R /DW 1000 /W [" // widths // "] " // &
-                    "/CIDToGIDMap /Identity >>")
+                    trim(merge("                       ", "/CIDToGIDMap /Identity ", f%cff)) // " >>")
                 call obj(n + 2, "<< /Type /FontDescriptor /FontName /" // name // " /Flags 4 /FontBBox [" // &
                     itoa(scaled(f%bbox(1), f%units)) // " " // itoa(scaled(f%bbox(2), f%units)) // " " // &
                     itoa(scaled(f%bbox(3), f%units)) // " " // itoa(scaled(f%bbox(4), f%units)) // &
                     "] /ItalicAngle " // num(f%italic) // " /Ascent " // itoa(scaled(f%ascent, f%units)) // &
                     " /Descent " // itoa(scaled(f%descent, f%units)) // " /CapHeight " // &
                     itoa(scaled(f%cap, f%units)) // " /StemV 80" // file // " >>")
-                if (f%outlines) then
+                if (f%cff) then
+                    call stream(n + 3, "/Subtype /CIDFontType0C", bytes_to_str(font_subset(f)), .true.)
+                else if (f%outlines) then
                     call stream(n + 3, "", bytes_to_str(font_subset(f)), .true.)
                 else
                     call obj(n + 3, "null")
