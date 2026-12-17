@@ -224,27 +224,44 @@ contains
         call move_alloc(a%uni, b%uni)
     end subroutine move_font
 
-    subroutine pdf_text(pdf, font, size, x, y, text, rgb, width, scale)
+    subroutine pdf_text(pdf, font, size, x, y, text, rgb, width, scale, glyph)
         !! UTF-8 `text` in `font` at `size` points, its baseline starting at
         !! (x, y), its characters `scale` times as wide as designed. With
         !! `width` the characters are spaced so that the text takes exactly
-        !! that width (a layout's measure).
+        !! that width (a layout's measure). With `glyph` that glyph of the
+        !! font is drawn instead, standing for `text` (empty for glyphs that
+        !! stand for no character, as the parts of a stretched delimiter).
         type(pdf_t), intent(inout) :: pdf
         integer, intent(in) :: font
         real, intent(in) :: size, x, y
         character(*), intent(in) :: text
         integer, intent(in) :: rgb
         real, intent(in), optional :: width, scale
+        integer, intent(in), optional :: glyph
         type(builder_t) :: hex
         character(len=4) :: h
         integer :: k, cp, g, n
         real :: natural, tc, s
         character(len=:), allocatable :: tz
-        if (font < 1 .or. font > pdf%n_fonts .or. len(text) == 0) return
+        if (font < 1 .or. font > pdf%n_fonts) return
         natural = 0.0
         n = 0
         k = 1
         associate (f => pdf%fonts(font))
+            if (present(glyph)) then
+                if (glyph < 1 .or. glyph >= f%n_glyphs) return
+                f%used(glyph) = .true.
+                if (len(text) > 0 .and. f%uni(glyph) == 0) then
+                    call utf8_next(text, k, cp)
+                    f%uni(glyph) = cp
+                end if
+                write (h, '(z4.4)') glyph
+                call hex%add(h)
+                natural = real(font_advance(f, glyph)) * size / real(f%units)
+                n = 1
+                k = len(text) + 1
+            end if
+            if (len(text) == 0 .and. n == 0) return
             do while (k <= len(text))
                 call utf8_next(text, k, cp)
                 g = font_glyph(f, cp)

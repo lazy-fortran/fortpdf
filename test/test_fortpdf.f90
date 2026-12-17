@@ -8,6 +8,7 @@ program test_fortpdf
     use iso_fortran_env, only: int8
     use fortstd, only: status_t, read_file
     use fortpdf
+    use fortpdf_font, only: font_glyph
     use fortimg, only: image_t, jpeg_encode
     implicit none
     integer :: failures, checked
@@ -78,6 +79,9 @@ contains
             call pdf_text(pdf, font, 12.0, 72.0, 180.0, "Exact width", int(z'2F5496'), width=100.0)
             call pdf_text(pdf, font, 24.0, 72.0, 300.0, "Wide", 0)
             call pdf_text(pdf, font, 24.0, 72.0, 340.0, "Halfwide", 0, scale=0.5)
+            ! a glyph by its index, standing for a character, and one for none
+            call pdf_text(pdf, font, 24.0, 72.0, 380.0, "K", 0, glyph=font_glyph(pdf%fonts(font), 75))
+            call pdf_text(pdf, font, 24.0, 120.0, 380.0, "", 0, glyph=font_glyph(pdf%fonts(font), 76))
         end if
         call pdf_page(pdf, 612.0, 792.0)
         if (font > 0) call pdf_text(pdf, font, 18.0, 72.0, 100.0, "Second page", 0)
@@ -98,6 +102,7 @@ contains
             text = transfer(bytes, repeat(" ", size(bytes)))
             call check(index(text, "Hello, fortpdf: Grüße") > 0, "the text can be extracted")
             call check(index(text, "Second page") > 0, "the second page's text")
+            call check(index(text, "K") > 0, "a glyph drawn by its index stands for its character")
             ! "Halfwide" at half width as wide as "Wide" at full width, about
             call check(run("pdftotext -bbox " // dir // "/test.pdf " // dir // "/bbox.html"), "word boxes")
             call read_file(dir // "/bbox.html", bytes, st)
