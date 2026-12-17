@@ -76,6 +76,8 @@ contains
             call check(pdf_text_width(pdf, font, 12.0, "Hello") > 20.0, "text width from the font")
             call pdf_text(pdf, font, 12.0, 72.0, 160.0, "Hello, fortpdf: Grüße", 0)
             call pdf_text(pdf, font, 12.0, 72.0, 180.0, "Exact width", int(z'2F5496'), width=100.0)
+            call pdf_text(pdf, font, 24.0, 72.0, 300.0, "Wide", 0)
+            call pdf_text(pdf, font, 24.0, 72.0, 340.0, "Halfwide", 0, scale=0.5)
         end if
         call pdf_page(pdf, 612.0, 792.0)
         if (font > 0) call pdf_text(pdf, font, 18.0, 72.0, 100.0, "Second page", 0)
@@ -96,8 +98,30 @@ contains
             text = transfer(bytes, repeat(" ", size(bytes)))
             call check(index(text, "Hello, fortpdf: Grüße") > 0, "the text can be extracted")
             call check(index(text, "Second page") > 0, "the second page's text")
+            ! "Halfwide" at half width as wide as "Wide" at full width, about
+            call check(run("pdftotext -bbox " // dir // "/test.pdf " // dir // "/bbox.html"), "word boxes")
+            call read_file(dir // "/bbox.html", bytes, st)
+            text = transfer(bytes, repeat(" ", size(bytes)))
+            call check(abs(box_width(text, "Halfwide") / box_width(text, "Wide") - &
+                0.5 * pdf_text_width(pdf, font, 24.0, "Halfwide") / pdf_text_width(pdf, font, 24.0, "Wide")) &
+                < 0.05, "characters drawn at half their width")
         end if
     end subroutine check_document
+
+    real function box_width(html, word) result(w)
+        !! Width of `word`'s box in pdftotext -bbox output.
+        character(*), intent(in) :: html, word
+        integer :: k, a, b
+        real :: x0, x1
+        w = -1.0
+        k = index(html, ">" // word // "<")
+        if (k == 0) return
+        a = index(html(1:k), 'xMin="', back=.true.) + 6
+        b = index(html(1:k), 'xMax="', back=.true.) + 6
+        read (html(a:a + index(html(a:), '"') - 2), *) x0
+        read (html(b:b + index(html(b:), '"') - 2), *) x1
+        w = x1 - x0
+    end function box_width
 
     subroutine check_cff(path, face, words)
         !! `words` in face `face` of the CFF font at `path`, where installed.

@@ -34,6 +34,7 @@ module fortpdf_doc
         integer :: n_fonts = 0
         type(image_rec_t), allocatable :: images(:)
         integer :: n_images = 0
+        real :: tz = 100.0      ! the page's horizontal text scaling, percent
     end type pdf_t
 
     public :: pdf_page, pdf_rect, pdf_line, pdf_move_to, pdf_line_to, pdf_curve_to, pdf_close_path, &
@@ -50,6 +51,7 @@ contains
         real, intent(in) :: w, h
         type(page_t), allocatable :: grown(:)
         integer :: k
+        pdf%tz = 100.0
         if (.not. allocated(pdf%pages)) allocate (pdf%pages(8))
         if (pdf%n_pages == size(pdf%pages)) then
             allocate (grown(2 * pdf%n_pages))
@@ -222,20 +224,22 @@ contains
         call move_alloc(a%uni, b%uni)
     end subroutine move_font
 
-    subroutine pdf_text(pdf, font, size, x, y, text, rgb, width)
+    subroutine pdf_text(pdf, font, size, x, y, text, rgb, width, scale)
         !! UTF-8 `text` in `font` at `size` points, its baseline starting at
-        !! (x, y). With `width` the characters are spaced so that the text
-        !! takes exactly that width (a layout's measure).
+        !! (x, y), its characters `scale` times as wide as designed. With
+        !! `width` the characters are spaced so that the text takes exactly
+        !! that width (a layout's measure).
         type(pdf_t), intent(inout) :: pdf
         integer, intent(in) :: font
         real, intent(in) :: size, x, y
         character(*), intent(in) :: text
         integer, intent(in) :: rgb
-        real, intent(in), optional :: width
+        real, intent(in), optional :: width, scale
         type(builder_t) :: hex
         character(len=4) :: h
         integer :: k, cp, g, n
-        real :: natural, tc
+        real :: natural, tc, s
+        character(len=:), allocatable :: tz
         if (font < 1 .or. font > pdf%n_fonts .or. len(text) == 0) return
         natural = 0.0
         n = 0
@@ -252,9 +256,17 @@ contains
                 n = n + 1
             end do
         end associate
+        s = 1.0
+        if (present(scale)) s = max(0.01, scale)
+        ! the horizontal scaling scales the spacing too, and stays set
         tc = 0.0
-        if (present(width) .and. n > 1) tc = (width - natural) / real(n - 1)
-        call emit(pdf, "BT /F" // itoa(font) // " " // num(size) // " Tf " // num(tc) // " Tc " // &
+        if (present(width) .and. n > 1) tc = (width / s - natural) / real(n - 1)
+        tz = ""
+        if (abs(100.0 * s - pdf%tz) > 0.001) then
+            tz = num(100.0 * s) // " Tz "
+            pdf%tz = 100.0 * s
+        end if
+        call emit(pdf, "BT /F" // itoa(font) // " " // num(size) // " Tf " // tz // num(tc) // " Tc " // &
             colour(rgb, "rg") // " " // num(x) // " " // num(flip(pdf, y)) // " Td <" // hex%str() // "> Tj ET")
     end subroutine pdf_text
 
