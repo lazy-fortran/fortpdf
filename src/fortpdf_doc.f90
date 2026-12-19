@@ -35,10 +35,12 @@ module fortpdf_doc
         type(image_rec_t), allocatable :: images(:)
         integer :: n_images = 0
         real :: tz = 100.0      ! the page's horizontal text scaling, percent
+        ! the opacities used, each a graphics state /GA<k> of every page
+        real, allocatable :: opacities(:)
     end type pdf_t
 
     public :: pdf_page, pdf_rect, pdf_line, pdf_move_to, pdf_line_to, pdf_curve_to, pdf_close_path, &
-        pdf_fill, pdf_stroke, pdf_save, pdf_restore, pdf_clip_rect, pdf_font_file, pdf_font_bytes, &
+        pdf_fill, pdf_stroke, pdf_opacity, pdf_save, pdf_restore, pdf_clip_rect, pdf_font_file, pdf_font_bytes, &
         pdf_text, pdf_text_width, pdf_image_rgba, pdf_image_jpeg, pdf_draw_image, pdf_bytes, pdf_write
 
 contains
@@ -122,6 +124,23 @@ contains
         integer, intent(in) :: rgb
         call emit(pdf, colour(rgb, "rg") // " f")
     end subroutine pdf_fill
+
+    subroutine pdf_opacity(pdf, alpha)
+        !! Fills and strokes from here to the next pdf_restore drawn with
+        !! opacity alpha (0 clear to 1 opaque, in 255 steps).
+        type(pdf_t), intent(inout) :: pdf
+        real, intent(in) :: alpha
+        real :: a
+        integer :: k
+        a = real(nint(max(0.0, min(1.0, alpha)) * 255.0)) / 255.0
+        if (.not. allocated(pdf%opacities)) allocate (pdf%opacities(0))
+        k = findloc(pdf%opacities, a, 1)
+        if (k == 0) then
+            pdf%opacities = [pdf%opacities, a]
+            k = size(pdf%opacities)
+        end if
+        call emit(pdf, "/GA" // itoa(k) // " gs")
+    end subroutine pdf_opacity
 
     subroutine pdf_stroke(pdf, rgb, width)
         type(pdf_t), intent(inout) :: pdf
@@ -430,7 +449,18 @@ contains
         do k = 1, pdf%n_images
             res = res // " /Im" // itoa(k) // " " // itoa(image0 + 2 * (k - 1)) // " 0 R"
         end do
-        call obj(3, res // " >> >>")
+        res = res // " >>"
+        if (allocated(pdf%opacities)) then
+            if (size(pdf%opacities) > 0) then
+                res = res // " /ExtGState <<"
+                do k = 1, size(pdf%opacities)
+                    res = res // " /GA" // itoa(k) // " << /ca " // num(pdf%opacities(k)) // " /CA " // &
+                        num(pdf%opacities(k)) // " >>"
+                end do
+                res = res // " >>"
+            end if
+        end if
+        call obj(3, res // " >>")
         do k = 1, pdf%n_fonts
             call write_font(k, font0 + 5 * (k - 1))
         end do
