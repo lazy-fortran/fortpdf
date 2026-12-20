@@ -66,6 +66,11 @@ contains
         call pdf_rect(pdf, 450.0, 400.0, 100.0, 100.0, int(z'0000FF'))
         call pdf_restore(pdf)
         call pdf_rect(pdf, 400.0, 520.0, 20.0, 20.0, int(z'FF0000'))
+        ! a green bar 40 by 10 turned a quarter clockwise about its corner
+        call pdf_save(pdf)
+        call pdf_turn(pdf, 300.0, 600.0, 90.0)
+        call pdf_rect(pdf, 300.0, 600.0, 40.0, 10.0, int(z'00FF00'))
+        call pdf_restore(pdf)
         photo%width = 3
         photo%height = 2
         photo%channels = 3
@@ -111,6 +116,8 @@ contains
                 call check(img == 0 .and. near(photo, 476, 450, [128, 0, 127]) .and. &
                     near(photo, 526, 450, [127, 127, 255]) .and. near(photo, 410, 530, [255, 0, 0]), &
                     "half-opaque blue over red and white, opaque after the restore")
+                call check(near(photo, 295, 630, [0, 255, 0]) .and. near(photo, 330, 605, [255, 255, 255]), &
+                    "a bar turned a quarter clockwise hangs down left of its corner")
             end if
         end if
         if (font > 0 .and. run("command -v pdftotext > /dev/null")) then

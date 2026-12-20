@@ -40,7 +40,7 @@ module fortpdf_doc
     end type pdf_t
 
     public :: pdf_page, pdf_rect, pdf_line, pdf_move_to, pdf_line_to, pdf_curve_to, pdf_close_path, &
-        pdf_fill, pdf_stroke, pdf_opacity, pdf_save, pdf_restore, pdf_clip_rect, pdf_font_file, pdf_font_bytes, &
+        pdf_fill, pdf_stroke, pdf_opacity, pdf_save, pdf_restore, pdf_turn, pdf_clip_rect, pdf_font_file, pdf_font_bytes, &
         pdf_text, pdf_text_width, pdf_image_rgba, pdf_image_jpeg, pdf_draw_image, pdf_bytes, pdf_write
 
 contains
@@ -159,6 +159,21 @@ contains
         type(pdf_t), intent(inout) :: pdf
         call emit(pdf, "Q")
     end subroutine pdf_restore
+
+    subroutine pdf_turn(pdf, x, y, degrees)
+        !! What is drawn from here to the next pdf_restore turned clockwise by
+        !! `degrees` about the point (x, y) of the page (y down).
+        type(pdf_t), intent(inout) :: pdf
+        real, intent(in) :: x, y, degrees
+        real :: a, b, c, d, py
+        a = cos(degrees * acos(-1.0) / 180.0)
+        b = -sin(degrees * acos(-1.0) / 180.0)
+        c = -b
+        d = a
+        py = flip(pdf, y)
+        call emit(pdf, num(a) // " " // num(b) // " " // num(c) // " " // num(d) // " " // &
+            num(x - a * x - c * py) // " " // num(py - b * x - d * py) // " cm")
+    end subroutine pdf_turn
 
     subroutine pdf_clip_rect(pdf, x, y, w, h)
         !! Drawing clipped to a rectangle until the state is restored.
