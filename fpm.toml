@@ -20,4 +20,4 @@ fortstd = { git = "https://github.com/lazy-fortran/fortstd.git", rev = "a29ff7a7
 fortzip = { git = "https://github.com/lazy-fortran/fortzip.git", rev = "9a034dcb63d7cfc92f742e1e13594738fb6039b0" }
 
 [dev-dependencies]
-fortimg = { git = "https://github.com/lazy-fortran/fortimg.git", rev = "857d7846c00f4587f60643158d88706f0d380dd1" }
+fortimg = { git = "https://github.com/lazy-fortran/fortimg.git", rev = "11ca885340333fd34c8e35038fc9f7dc235f45ab" }
