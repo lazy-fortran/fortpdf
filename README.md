@@ -8,7 +8,7 @@ One writer replaces the copies in the stack:
 
 | Today | Moves here |
 |---|---|
-| [tx](https://github.com/lazy-fortran/tx) `src/fortpdf.f90` and its Cairo PDF path | object table, cross-reference table, content streams, PNG and Type 1 embedding |
+| tx `src/fortpdf.f90` and its Cairo PDF path | object table, cross-reference table, content streams, PNG and Type 1 embedding |
 | [fortplot](https://github.com/lazy-fortran/fortplot) PDF backend | vector plots |
 | fortscan `scan_pdf`, `scan_pdf_edit` | scanned pages at exact physical size, splicing signature pages into digital PDFs |
 | FortShell's pdf-lib | notebook export |
